@@ -321,3 +321,88 @@ We will collect common issues and their solutions here. If you encounter an issu
 | Import errors when running examples       | Make sure you've installed all dependencies with `uv sync`. Some examples may have additional requirements listed in their READMEs.                    |
 | Action dimensions mismatch                | Verify your data processing transforms match the expected input/output dimensions of your robot. Check the action space definitions in your policy classes.                                  |
 | Diverging training loss                            | Check the `q01`, `q99`, and `std` values in `norm_stats.json` for your dataset. Certain dimensions that are rarely used can end up with very small `q01`, `q99`, or `std` values, leading to huge states and actions after normalization. You can manually adjust the norm stats as a workaround. |
+
+
+
+
+## Client Install
+
+# 1. Install uv package manager
+pip install uv
+
+# 2. Clone openpi (if not already in the image)
+cd /app
+git clone https://github.com/Physical-Intelligence/openpi.git
+
+# 3. Fix git safe directory
+git config --global --add safe.directory '*'
+
+# 4. Init submodules
+cd /app/openpi
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive
+
+# 5. Create Python 3.11 conda env (needed because base image is Python 3.9)
+conda create -n openpi python=3.11 -y
+
+# 6. Install uv in the new env
+/opt/conda/envs/openpi/bin/pip install uv
+
+# 7. Build openpi venv with all deps (JAX, torch, etc.)
+cd /app/openpi
+GIT_LFS_SKIP_SMUDGE=1 /opt/conda/envs/openpi/bin/uv sync --python /opt/conda/envs/openpi/bin/python
+
+# 8. Login to HuggingFace (needed for PaLIGemma tokenizer)
+#    First accept Gemma license at: https://huggingface.co/google/paligemma-3b-pt-224
+/app/openpi/.venv/bin/huggingface-cli login --token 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
+
+# 9. Download PaLIGemma tokenizer and place in openpi cache
+mkdir -p /root/.cache/openpi/big_vision
+/app/openpi/.venv/bin/python -c "
+from huggingface_hub import hf_hub_download
+import shutil
+path = hf_hub_download('google/paligemma-3b-pt-224', filename='tokenizer.model')
+shutil.copy(path, '/root/.cache/openpi/big_vision/paligemma_tokenizer.model')
+print('Tokenizer ready')
+"
+# 10. Install openpi-client in the main dpsvd env (for the eval script)
+pip install -e /app/openpi/packages/openpi-client
+
+# 11. Start the server (checkpoint auto-downloads ~12GB on first run)
+cd /app/openpi
+export OPENPI_DATA_HOME=/app/openpi/.cache
+CUDA_VISIBLE_DEVICES=0 .venv/bin/python scripts/serve_policy.py --env LIBERO --port 8000
+
+
+## SERVER:
+ssh -J sruthi.sudhakar@10.110.170.251 -L 8000:127.0.0.1:8000 sruthi.sudhakar@tri-hq-ml-dgx-03
+pip install -e /app/openpi/packages/openpi-client
+python /app/eval_pi0_robocasa.py --dataset_key PnPCounterToCab_mg_fixed_224 --host 172.17.0.6 --port 8000
+
+
+
+
+### TRAIN:
+export HF_LEROBOT_HOME="/app/data/lerobot_datasets"
+
+# Step 1 — Convert data (~5-10 min):      
+cd /app/openpi && uv run examples/robocasa/convert_robocasa_data_to_lerobot.py
+
+# Step 2 — Compute normalization stats (~2 min):                                                         
+uv run scripts/compute_norm_stats.py --config-name pi05_robocasa
+
+# Step 3 — Train on 8 A100s (JAX auto-detects all GPUs):
+XLA_PYTHON_CLIENT_MEM_FRACTION=0.9 uv run scripts/train.py pi05_robocasa --exp-name=robocasa_finetune --resume
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6  XLA_PYTHON_CLIENT_MEM_FRACTION=0.9 .venv/bin/python scripts/train.py pi05_robocasa --exp-name=robocasa_finetune --resume
+
+# Step 4 — Serve the finetuned model (after training):
+export OPENPI_DATA_HOME=/app/openpi/.cache
+CUDA_VISIBLE_DEVICES=0 .venv/bin/python scripts/serve_policy.py --port 8000 policy:checkpoint \
+    --policy.config pi05_robocasa \
+    --policy.dir checkpoints/pi05_robocasa/robocasa_finetune_warmup500/4000
+# Step 5 - Eval Policy
+export OPENPI_DATA_HOME=/app/openpi/.cache
+python /app/eval_pi0_robocasa_1env.py --dataset_key PnPCounterToCab_expert_fixed_224 --host 172.17.0.4 --port 8000
+
+CUDA_VISIBLE_DEVICES=7 /app/python eval_pi0_robocasa.py --n_envs 16 \
+--dataset_key PnPCounterToCab_expert_fixed_224 \
+--host 172.17.0.4 --port 8000

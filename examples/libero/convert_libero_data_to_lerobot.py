@@ -19,6 +19,7 @@ Running this conversion script will take approximately 30 minutes.
 """
 
 import shutil
+os.environ["HF_LEROBOT_HOME"] = "/app/data/lerobot_datasets"
 
 from lerobot.common.datasets.lerobot_dataset import HF_LEROBOT_HOME
 from lerobot.common.datasets.lerobot_dataset import LeRobotDataset

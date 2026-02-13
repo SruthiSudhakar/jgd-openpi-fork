@@ -16,6 +16,7 @@ import glob
 import json
 from pathlib import Path
 import shutil
+os.environ["HF_LEROBOT_HOME"] = "/app/data/lerobot_datasets"
 
 import cv2
 import h5py

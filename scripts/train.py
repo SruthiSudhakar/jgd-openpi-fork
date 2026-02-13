@@ -27,6 +27,41 @@ import openpi.training.sharding as sharding
 import openpi.training.utils as training_utils
 import openpi.training.weight_loaders as _weight_loaders
 
+"""
+                                                                                                                                                                           
+Learning rate & schedule (from CosineDecaySchedule):                                                                                                                     
+--lr-schedule.peak-lr 5e-5          # peak learning rate (default: 5e-5)           
+--lr-schedule.warmup-steps 10000    # warmup steps (default: 10000)                
+--lr-schedule.decay-steps 1000000   # cosine decay length (default: 1000000)
+--lr-schedule.decay-lr 5e-5         # final LR after decay (default: 5e-5)
+
+Batch size & training:
+--batch-size 256                    # global batch size (default: 256)
+--num-train-steps 30000             # total training steps (default: 30000)
+--num-workers 2                     # dataloader workers (default: 2)
+
+Optimizer (from AdamW):
+--optimizer.clip-gradient-norm 1.0  # grad clipping (default: 1.0)
+--optimizer.weight-decay 1e-10      # weight decay (default: 1e-10)
+--optimizer.b1 0.9                  # adam beta1
+--optimizer.b2 0.95                 # adam beta2
+
+Other useful ones:
+--ema-decay 0.999                   # EMA decay (default: 0.999)
+--save-interval 1000                # checkpoint every N steps
+--keep-period 5000                  # permanent checkpoints every N steps
+--log-interval 100                  # log metrics every N steps
+--seed 42
+
+UsagE:
+export HF_LEROBOT_HOME="/app/data/lerobot_datasets"
+XLA_PYTHON_CLIENT_MEM_FRACTION=0.9 uv run scripts/train.py pi05_robocasa \
+    --exp-name=robocasa_finetune_warmup500 \
+    --overwrite \
+    --lr-schedule.warmup-steps 500 \
+    --keep-period 500
+And
+"""
 
 def init_logging():
     """Custom logging format for better readability."""

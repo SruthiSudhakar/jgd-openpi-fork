@@ -3,6 +3,19 @@
 This script is used to compute the normalization statistics for a given config. It
 will compute the mean and standard deviation of the data in the dataset and save it
 to the config assets directory.
+
+It computes the mean and standard deviation (or quantile stats for pi0.5) of your state (8D) and actions (7D) across the entire dataset. These stats are saved to disk   
+and used during training and inference to normalize the data to a common scale.                       
+                                                                                                                                                                        
+Without normalization, the model would see wildly different ranges — e.g. eef_pos might be in meters (0.3-0.8) while gripper_qpos is in radians (0.0-0.04). Normalization
+puts everything roughly in the same range so the model trains stably.                                                                                                   
+                                                                                                    
+At inference time, the same stats are used to:
+- Normalize inputs (state) before feeding to the model
+- Denormalize outputs (actions) back to the original scale
+
+Usage:
+uv run scripts/compute_norm_stats.py --config-name pi05_robocasa 
 """
 
 import numpy as np
